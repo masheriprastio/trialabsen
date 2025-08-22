@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <base target="_top" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Daftarkan Email untuk Absen</title>
+
+  <!-- No-cache -->
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+
+  <!-- Tailwind -->
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet" />
+
+  <style>
+    /* Perbaikan sentuhan & fokus */
+    button, input, textarea { outline: none; }
+    .btn:disabled { opacity: .6; cursor: not-allowed; }
+    .card { max-width: 520px; }
+    .shadow-soft { box-shadow: 0 10px 20px rgba(0,0,0,.06), 0 6px 6px rgba(0,0,0,.05); }
+    .focus-ring:focus { box-shadow: 0 0 0 3px rgba(37,99,235,.35); }
+    .suggest-item:hover { background: #f3f4f6; }
+  </style>
+</head>
+<body class="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+
+  <div class="card w-full bg-white rounded-2xl shadow-soft overflow-hidden">
+    <!-- Header -->
+    <div class="bg-gradient-to-r from-blue-600 to-indigo-600 p-6 text-white">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center text-2xl">📧</div>
+        <div>
+          <h1 class="text-xl font-semibold leading-tight">Email Tidak Terdaftar</h1>
+          <p class="text-white/90 text-sm">Isi form singkat ini untuk kirim permohonan ke admin.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Body -->
+    <div class="p-5 space-y-5">
+      <!-- Info dari server (opsional) -->
+      <p id="infoText" class="text-gray-600 text-sm hidden"></p>
+
+      <!-- Form -->
+      <form id="reqForm" class="space-y-4" novalidate>
+        <!-- EMAIL -->
+        <div>
+          <label for="email" class="block text-sm font-medium text-gray-700">Email Anda <span class="text-red-500">*</span></label>
+          <div class="relative mt-1">
+            <input id="email" name="email" type="email" inputmode="email" autocomplete="email" required
+              class="focus-ring w-full px-3 py-3 border rounded-lg"
+              placeholder="nama@sekolah.sch.id" />
+            <!-- Saran domain -->
+            <div id="suggestWrap" class="absolute z-10 mt-1 w-full bg-white border rounded-lg shadow hidden">
+              <!-- items dimasukkan via JS -->
+            </div>
+          </div>
+          <p id="emailHelp" class="text-xs text-gray-500 mt-2">Gunakan email resmi yang akan dipakai untuk absen.</p>
+          <p id="emailError" class="text-xs text-red-600 mt-2 hidden">Format email belum benar.</p>
+        </div>
+
+        <!-- NAMA (opsional) -->
+        <div>
+          <label for="nama" class="block text-sm font-medium text-gray-700">Nama (opsional)</label>
+          <input id="nama" name="nama" type="text" autocomplete="name"
+            class="focus-ring w-full px-3 py-3 border rounded-lg" placeholder="Nama lengkap" />
+        </div>
+
+        <!-- CATATAN (opsional) -->
+        <div>
+          <label for="note" class="block text-sm font-medium text-gray-700">Catatan (opsional)</label>
+          <textarea id="note" name="note" rows="3"
+            class="focus-ring w-full px-3 py-3 border rounded-lg"
+            placeholder="Kelas/Mapel atau info tambahan untuk admin"></textarea>
+          <p class="text-[11px] text-gray-500 mt-2">Data hanya digunakan untuk verifikasi pendaftaran absensi.</p>
+        </div>
+
+        <!-- Actions -->
+        <div class="space-y-3">
+          <button id="sendBtn" type="submit"
+            class="btn w-full py-3 rounded-lg font-semibold text-white bg-blue-600 hover:bg-blue-700 flex items-center justify-center gap-2">
+            <svg id="sendSpin" class="hidden animate-spin h-5 w-5" viewBox="0 0 24 24" fill="none">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor"
+                d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+            <span id="sendLabel">Kirim Permohonan</span>
+          </button>
+
+          <button type="button" id="closeBtn"
+            class="w-full py-3 rounded-lg font-semibold bg-gray-100 hover:bg-gray-200 text-gray-800">
+            Tutup
+          </button>
+        </div>
+
+        <!-- Status -->
+        <div id="msg" class="text-sm text-center text-gray-600" aria-live="polite"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Vars dari server -->
+  <script>
+    const PREFILL_EMAIL = <?!= JSON.stringify(typeof prefillEmail === 'undefined' ? '' : prefillEmail) ?>;
+    const BASE_URL      = <?!= JSON.stringify(typeof baseUrl      === 'undefined' ? '' : baseUrl) ?>;
+    const INFO_TEXT     = <?!= JSON.stringify(typeof info         === 'undefined' ? '' : info) ?>;
+  </script>
+
+  <script>
+  // ===== Helpers =====
+  const el = (id) => document.getElementById(id);
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
+
+  function setBusy(b) {
+    el('sendBtn').disabled = b;
+    el('sendSpin').classList.toggle('hidden', !b);
+    el('sendLabel').textContent = b ? 'Mengirim…' : 'Kirim Permohonan';
+  }
+  function show(x){ x.classList.remove('hidden'); }
+  function hide(x){ x.classList.add('hidden'); }
+
+  const DOMAIN_SUGGESTIONS = ['sekolah.sch.id', 'gmail.com', 'outlook.com', 'yahoo.com'];
+  function buildSuggestions(localPart, typedDomain) {
+    const wrap = el('suggestWrap');
+    wrap.innerHTML = '';
+    const hit = DOMAIN_SUGGESTIONS.filter(d => d.startsWith((typedDomain || '').toLowerCase())).slice(0, 4);
+    if (!localPart || hit.length === 0) { hide(wrap); return; }
+    hit.forEach(d => {
+      const div = document.createElement('div');
+      div.className = 'suggest-item px-3 py-2 cursor-pointer';
+      div.textContent = localPart + '@' + d;
+      div.addEventListener('click', () => {
+        el('email').value = localPart + '@' + d;
+        hide(wrap);
+        validateEmailField();
+      });
+      wrap.appendChild(div);
+    });
+    show(wrap);
+  }
+
+  function validateEmailField() {
+    const v = el('email').value.trim();
+    const ok = emailRegex.test(v);
+    el('emailError').classList.toggle('hidden', ok);
+    el('sendBtn').disabled = !ok;
+    return ok;
+  }
+
+  function debounce(fn, ms=200) {
+    let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    if (INFO_TEXT) { el('infoText').textContent = INFO_TEXT; show(el('infoText')); }
+    if (PREFILL_EMAIL) el('email').value = PREFILL_EMAIL;
+    validateEmailField();
+
+    el('email').addEventListener('input', debounce(() => {
+      const raw = el('email').value.trim();
+      const [localPart, domain = ''] = raw.split('@');
+      if (raw.includes('@')) buildSuggestions(localPart, domain);
+      else hide(el('suggestWrap'));
+      validateEmailField();
+    }, 80));
+
+    el('email').addEventListener('blur', () => setTimeout(() => hide(el('suggestWrap')), 150));
+
+    // === SUBMIT ===
+    el('reqForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      el('msg').textContent = '';
+      if (!validateEmailField()) { el('msg').textContent = 'Mohon periksa kembali alamat email.'; return; }
+
+      const payload = {
+        email: el('email').value.trim(),
+        nama : el('nama').value.trim(),
+        note : el('note').value.trim(),
+        ua   : navigator.userAgent
+      };
+
+      setBusy(true);
+      google.script.run
+        .withSuccessHandler((res)=>{
+          if (res && res.ok) {
+            window.location.replace((BASE_URL||'')+'?action=success');
+          } else {
+            el('msg').textContent = (res && res.message) ? res.message : 'Gagal mengirim permohonan.';
+            setBusy(false);
+          }
+        })
+        .withFailureHandler((err)=>{
+          el('msg').textContent = 'Gagal memanggil server: ' + (err && err.message ? err.message : err);
+          setBusy(false);
+        })
+        .requestAccess(payload);
+    });
+
+    // Close
+    el('closeBtn').addEventListener('click', () => {
+      try { window.close(); } catch(_) {}
+    });
+  });
+</script>
+
+</body>
+</html>
