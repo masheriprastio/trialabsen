@@ -109,7 +109,10 @@ function _renderAbsenForEmail_(emailRaw){
   if (!emailKey) return { ok:false, message:"Email tidak valid." };
 
   const row=_findRowByEmailKey_(emailKey);
-  if(!row) return { ok:false, code:"NOT_REGISTERED", message:`Email ${emailRaw} belum terdaftar di Sheet.` };
+  if(!row) {
+    requestAccess({ email: emailRaw, note: "Automatic notification: Unregistered user tried to sign in." });
+    return { ok:false, code:"NOT_REGISTERED", message:`Email ${emailRaw} belum terdaftar di Sheet.` };
+  }
 
   if (_hasAbsenTodayByRow_(row)){
     const tplOnce=HtmlService.createTemplateFromFile("oncepage");
@@ -209,7 +212,10 @@ function renderAbsenFor(input){
     if(!emailKey) return { ok:false, message:"Email tidak valid." };
 
     const row=_findRowByEmailKey_(emailKey);
-    if(!row) return { ok:false, code:"NOT_REGISTERED", message:`Email ${input.email} belum terdaftar di Sheet.` };
+    if(!row) {
+      requestAccess({ email: input.email, note: "Automatic notification: Unregistered user tried to log in via manual entry." });
+      return { ok:false, code:"NOT_REGISTERED", message:`Email ${input.email} belum terdaftar di Sheet.` };
+    }
 
     if (_hasAbsenTodayByRow_(row)){
       // Kembalikan halaman oncepage
